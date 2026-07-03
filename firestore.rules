@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Core Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    
+    // Resume Validation
+    function isValidResume(data) {
+      return data.keys().hasAll(['userId', 'title', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && data.title is string
+        && data.title.size() <= 100
+        && data.userId is string
+        && data.createdAt is string
+        && data.updatedAt is string;
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(userId);
+      allow update: if isOwner(userId);
+    }
+    
+    match /resumes/{resumeId} {
+      allow read, delete: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow create: if isAuthenticated() && incoming().userId == request.auth.uid;
+      allow update: if isAuthenticated() && existing().userId == request.auth.uid && incoming().userId == request.auth.uid;
+    }
+  }
+}
